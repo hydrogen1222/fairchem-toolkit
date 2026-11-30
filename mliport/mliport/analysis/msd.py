@@ -156,8 +156,13 @@ def displacement_trajectory(
     drift_reference: str = "none",
     drift_indices: Iterable[int] | None = None,
     drift_mode: str = "mass_weighted_com",
+    keep_raw: bool = True,
 ) -> dict[str, Any]:
     """Build raw/corrected mobile displacements with explicit drift semantics.
+
+    ``keep_raw=False`` corrects the displacements in place and returns
+    ``None`` for ``raw_mobile_displacements_A`` (the values of
+    ``mobile_displacements_A`` are bit-identical either way).
 
     The native MSD centre definition is the mass-weighted center of mass
     (``drift_mode="mass_weighted_com"``); it is recorded alongside the
@@ -179,13 +184,25 @@ def displacement_trajectory(
         masses=dataset.masses,
         drift_mode=drift_mode,
     )
-    raw_mobile_displacements = continuous[:, mobile] - continuous[0, mobile]
+    # Fancy indexing already makes the (frames, mobile, 3) copy; the origin is
+    # subtracted in place (the same elementwise subtraction as before) so a
+    # second trajectory-sized temporary is never allocated.
+    raw_mobile_displacements = continuous[:, mobile]
+    raw_mobile_displacements -= continuous[0, mobile]
     if len(reference) == 0:
         # No drift to remove: ``x - 0.0`` is ``x`` exactly, so share the array
         # instead of allocating a second trajectory-sized copy.
         corrected = raw_mobile_displacements
-    else:
+        if not keep_raw:
+            raw_mobile_displacements = None
+    elif keep_raw:
         corrected = raw_mobile_displacements - drift[:, None, :]
+    else:
+        # The caller does not need the uncorrected displacements: correct them
+        # in place instead of holding both trajectory-sized arrays.
+        raw_mobile_displacements -= drift[:, None, :]
+        corrected = raw_mobile_displacements
+        raw_mobile_displacements = None
     semantics = drift_semantics(
         drift_mode=drift_mode,
         drift_reference=drift_reference,
@@ -438,8 +455,7 @@ def _local_alpha_arrays(
             support[index] = count
             if count < min_points:
                 reasons[index] = (
-                    f"window contains {count} points "
-                    f"(< alpha_min_points={min_points})"
+                    f"window contains {count} points (< alpha_min_points={min_points})"
                 )
                 continue
             x = log_time[segment][selected]
@@ -894,6 +910,7 @@ def compute_msd_core(
     include_equilibration: bool = False,
     start: int | None = None,
     stop: int | None = None,
+    stride: int = 1,
     alpha_window_decades: float = ALPHA_WINDOW_DECADES_DEFAULT,
     alpha_min_points: int = ALPHA_MIN_POINTS_DEFAULT,
     alpha_min_origins: int = ALPHA_MIN_ORIGINS_DEFAULT,
@@ -910,7 +927,10 @@ def compute_msd_core(
 
     selected_axes = _normalize_axes(axes)
     view = dataset.analysis_view(
-        include_equilibration=include_equilibration, start=start, stop=stop
+        include_equilibration=include_equilibration,
+        start=start,
+        stop=stop,
+        stride=stride,
     )
     mobile = view.select(mobile_species, indices=mobile_indices)
     with phase("displacement_preparation"):
@@ -920,6 +940,7 @@ def compute_msd_core(
             drift_reference=drift_reference,
             drift_indices=drift_indices,
             drift_mode=drift_mode,
+            keep_raw=False,
         )
     # Only the corrected displacements feed the estimator; release the other
     # trajectory-sized arrays before the transforms allocate theirs.
@@ -1071,6 +1092,7 @@ def calculate_msd(
     include_equilibration: bool = False,
     start: int | None = None,
     stop: int | None = None,
+    stride: int = 1,
     fit_start_ps: float | None = None,
     fit_stop_ps: float | None = None,
     alpha_window_decades: float = ALPHA_WINDOW_DECADES_DEFAULT,
@@ -1102,6 +1124,7 @@ def calculate_msd(
         include_equilibration=include_equilibration,
         start=start,
         stop=stop,
+        stride=stride,
         alpha_window_decades=alpha_window_decades,
         alpha_min_points=alpha_min_points,
         alpha_min_origins=alpha_min_origins,

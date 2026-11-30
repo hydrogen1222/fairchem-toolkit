@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Large-trajectory MSD no longer runs out of memory silently (#137).** The
+  loader fills one preallocated array instead of collecting a list and
+  stacking it (two trajectory copies at the peak), `analysis_view` returns a
+  read-only view for an evenly spaced frame range instead of copying,
+  displacements are corrected in place, the whole-system centre-of-mass
+  diagnostic is evaluated in frame blocks, and MSD no longer stores the
+  velocity array it never reads. All of these are bit-identical to before.
+  `analyze msd --stride N` keeps every N-th frame and, together with
+  `--start-frame/--stop-frame`, reads only those frames into memory; it is part
+  of the recorded request. Before reading a `.traj`, MSD estimates its memory
+  need and stops with the needed/available amounts and a fitting `--stride`
+  instead of being OOM-killed (`MLIPORT_MEMORY_CHECK=off` disables the refusal).
+  The next analysis in an output folder marks `running` index entries whose
+  process is gone as `failed`. The docs gain a RAM table. A fully streaming MSD
+  (trajectory larger than RAM without `--stride`) is not part of this change.
+
 - **confsearch deduplication ignores hydrogen in `G`.** The geometric-identity
   rule compared every adsorbate atom, but the torsion of a CH3/CH2 group is
   almost flat, so the same basin found twice had H atoms at different angles and
