@@ -26,7 +26,9 @@ from mliport.analysis.dataset import (
     _gpumd_manifest,
     discover_trajectory_file,
     no_trajectory_message,
+    peek_source_shape,
 )
+from mliport.analysis.memory_budget import check_msd_memory
 from mliport.analysis.msd_cache import MsdCoreCache, msd_core_key
 from mliport.analysis.schema import AnalysisRequest
 from mliport.analysis.timing import PhaseTimings, phase, recording
@@ -369,6 +371,76 @@ def _update_index(root: Path, analysis_id: str, record: dict[str, Any]) -> None:
         _write_json(index_path, index)
 
 
+def _process_start_token(pid: int) -> str | None:
+    """Kernel start time of ``pid`` (guards against a recycled PID), if known."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        # Field 22; the command name (field 2) may contain spaces/parentheses.
+        return stat.rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+def _recorded_process_is_gone(record: dict[str, Any]) -> bool:
+    """True only when the recorded analysis process certainly no longer exists."""
+    pid = record.get("pid")
+    if (
+        os.name == "nt"
+        or not isinstance(pid, int)
+        or record.get("host") != platform.node()
+    ):
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return False
+    recorded = record.get("process_start")
+    current = _process_start_token(pid)
+    return recorded is not None and current is not None and recorded != current
+
+
+def reap_stale_running_jobs(root: Path) -> list[str]:
+    """Mark ``running`` index entries whose process died as ``failed``.
+
+    A process killed by the OOM killer (or a power loss) never reaches the code
+    that records its failure, so the index would say ``running`` forever.  Only
+    entries written by this host with a PID that is demonstrably gone (or
+    recycled) are changed; entries from other hosts or older versions without a
+    PID are left untouched.  Returns the reaped analysis ids.
+    """
+    index_path = root / "index.json"
+    if not index_path.is_file():
+        return []
+    reaped: list[str] = []
+    with _index_lock(root):
+        try:
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        jobs = index.get("jobs")
+        if not isinstance(jobs, dict):
+            return []
+        for analysis_id, record in jobs.items():
+            if (
+                isinstance(record, dict)
+                and record.get("status") == "running"
+                and _recorded_process_is_gone(record)
+            ):
+                record["status"] = "failed"
+                record["error"] = (
+                    f"analysis process {record['pid']} on {record['host']} no "
+                    "longer exists (killed, for example by the out-of-memory "
+                    "killer, or the machine restarted); no result was published"
+                )
+                record["reaped_at"] = datetime.now(timezone.utc).isoformat()
+                reaped.append(analysis_id)
+        if reaped:
+            _write_json(index_path, index)
+    return reaped
+
+
 def _new_attempt_id() -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     return f"{stamp}-{uuid.uuid4().hex[:8]}"
@@ -589,13 +661,56 @@ def _write_transport_summary(path: Path, result: dict[str, Any]) -> None:
         writer.writerow(["" if value is None else value for value in fields.values()])
 
 
-def _load_dataset(request: AnalysisRequest) -> TrajectoryDataset:
+def _load_dataset(
+    request: AnalysisRequest,
+    *,
+    frame_selection: tuple[int | None, int | None, int] | None = None,
+    keep_velocities: bool = True,
+) -> TrajectoryDataset:
     parameters = request.parameters
     with phase("dataset_load"):
         return TrajectoryDataset.load(
             request.source,
             positions_convention=parameters.pop("positions_convention", None),
             frame_interval_fs=parameters.pop("frame_interval_fs", None),
+            frame_selection=frame_selection,
+            keep_velocities=keep_velocities,
+        )
+
+
+def _check_msd_memory(
+    source: str | Path,
+    *,
+    frame_selection: tuple[int | None, int | None, int] | None,
+    source_options: dict[str, Any],
+    parameters: dict[str, Any],
+) -> None:
+    """Refuse an MSD that cannot fit in memory *before* any frame is read."""
+    start, stop, stride = frame_selection or (None, None, 1)
+    if int(stride) < 1:
+        raise ValueError("frame stride must be >= 1")
+    shape = peek_source_shape(source)
+    if shape is None:
+        return
+    lower = 0 if start is None else int(start)
+    upper = shape.nframes if stop is None else min(int(stop), shape.nframes)
+    frames = len(range(lower, upper, int(stride)))
+    mobile_species = parameters.get("mobile_species")
+    if parameters.get("mobile_indices") is not None:
+        mobile = len(list(parameters["mobile_indices"]))
+    elif mobile_species is not None:
+        mobile = sum(1 for symbol in shape.symbols if symbol == mobile_species)
+    else:
+        mobile = shape.natoms
+    convention = source_options.get("positions_convention") or shape.declared_convention
+    with phase("memory_preflight"):
+        check_msd_memory(
+            frames=frames,
+            atoms=shape.natoms,
+            mobile_atoms=mobile,
+            wrapped=str(convention).lower() != "unwrapped",
+            method=str(parameters.get("method", "fft")),
+            stride=int(stride),
         )
 
 
@@ -740,11 +855,40 @@ def _dispatch(request: AnalysisRequest, output_dir: Path) -> tuple[Any, list[str
         }
         parameters.pop("positions_convention", None)
         parameters.pop("frame_interval_fs", None)
+        # start/stop/stride select frames while the trajectory is read, so the
+        # discarded frames' coordinates are never held in memory; the selection
+        # is part of the request and therefore of the cache key.
+        selection = {
+            key: parameters.pop(key)
+            for key in ("start", "stop", "stride")
+            if parameters.get(key) is not None
+        }
+        frame_selection = (
+            (
+                selection.get("start"),
+                selection.get("stop"),
+                int(selection.get("stride", 1)),
+            )
+            if selection
+            else None
+        )
         load_request = AnalysisRequest(
             task, request.source, dict(source_options), request.force
         )
+
+        def load_for_msd() -> TrajectoryDataset:
+            _check_msd_memory(
+                request.source,
+                frame_selection=frame_selection,
+                source_options=source_options,
+                parameters=parameters,
+            )
+            return _load_dataset(
+                load_request, frame_selection=frame_selection, keep_velocities=False
+            )
+
         result = calculate_msd_cached(
-            lambda: _load_dataset(load_request),
+            load_for_msd,
             cache=_msd_core_cache(request),
             refresh=bool(request.force),
             **parameters,
@@ -1170,7 +1314,11 @@ def _run_analysis(request: AnalysisRequest, timings: PhaseTimings) -> dict[str, 
         "status": "running",
         "path": str(output_dir.relative_to(root)),
         "attempt_id": attempt_id,
+        "pid": os.getpid(),
+        "host": platform.node(),
+        "process_start": _process_start_token(os.getpid()),
     }
+    reap_stale_running_jobs(root)
     _update_index(root, analysis_id, record)
 
     try:

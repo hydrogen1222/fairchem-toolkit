@@ -1530,6 +1530,16 @@ Examples:
     _analysis_range_options(msd_parser)
     msd_parser.add_argument("--mobile", dest="mobile_species", required=True)
     msd_parser.add_argument(
+        "--stride",
+        type=int,
+        default=None,
+        help=(
+            "Keep every N-th frame (counted from --start-frame). The lag grid "
+            "becomes N times coarser and only the kept frames are held in "
+            "memory; recorded in the analysis request."
+        ),
+    )
+    msd_parser.add_argument(
         "--axes", default="xyz", help="One or comma-separated x/y/z/xy/xz/yz/xyz"
     )
     msd_parser.add_argument(

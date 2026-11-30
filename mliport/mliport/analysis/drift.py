@@ -159,10 +159,20 @@ def system_com_drift_diagnostics(
     """
     positions = np.asarray(continuous_positions_A, dtype=float)
     weights = np.asarray(masses, dtype=float)
-    com = np.average(positions, axis=1, weights=weights)
+    # Every per-frame quantity depends on that frame alone, so frames are
+    # reduced in blocks: the weighted copy of all atoms and the mobile
+    # displacement array are never materialised for the whole trajectory.
+    n_frames = positions.shape[0]
+    com = np.empty((n_frames, 3), dtype=float)
+    mobile_msd = np.empty(n_frames, dtype=float)
+    origin = positions[0, mobile]
+    block = max(1, _BLOCK_TARGET_BYTES // max(1, positions.shape[1] * 3 * 8 * 3))
+    for lo in range(0, n_frames, block):
+        chunk = positions[lo : lo + block]
+        com[lo : lo + block] = np.average(chunk, axis=1, weights=weights)
+        mobile_disp = chunk[:, mobile] - origin
+        mobile_msd[lo : lo + block] = np.mean(np.sum(mobile_disp**2, axis=2), axis=1)
     com_sq = np.sum((com - com[0]) ** 2, axis=1)
-    mobile_disp = positions[:, mobile] - positions[0, mobile]
-    mobile_msd = np.mean(np.sum(mobile_disp**2, axis=2), axis=1)
     final_mobile = float(mobile_msd[-1])
     final_com = float(com_sq[-1])
     max_com = float(np.sqrt(np.max(com_sq)))
