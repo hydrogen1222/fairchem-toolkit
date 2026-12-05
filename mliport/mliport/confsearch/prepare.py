@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from ase.constraints import FixAtoms
-from ase.io import read as ase_read
+from mliport.structure_io import STRUCTURE_SUFFIXES, discover_structures
+from mliport.structure_io import read_structure as ase_read
 
 from mliport.confsearch.engine import PreparedStart
 from mliport.confsearch.errors import ConfsearchPreparationError
@@ -27,18 +28,6 @@ if TYPE_CHECKING:
 
     from mliport.confsearch.options import ConfsearchOptions
 
-#: Structure file suffixes accepted when a directory is given.
-STRUCTURE_SUFFIXES = (
-    ".xyz",
-    ".extxyz",
-    ".traj",
-    ".vasp",
-    ".poscar",
-    ".contcar",
-    ".cif",
-    ".pdb",
-    ".json",
-)
 
 
 def load_frames(path: str | Path, *, what: str) -> list[Atoms]:
@@ -47,11 +36,7 @@ def load_frames(path: str | Path, *, what: str) -> list[Atoms]:
     if not location.exists():
         raise ConfsearchPreparationError(f"{what}: path not found: {location}")
     if location.is_dir():
-        files = sorted(
-            child
-            for child in location.iterdir()
-            if child.is_file() and child.suffix.lower() in STRUCTURE_SUFFIXES
-        )
+        files = discover_structures(location)
         if not files:
             raise ConfsearchPreparationError(
                 f"{what}: directory {location} contains no structure files "

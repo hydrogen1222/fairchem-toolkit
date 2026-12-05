@@ -29,7 +29,10 @@ import time
 from pathlib import Path
 
 import numpy as np
-from ase.io import read, write as ase_write
+from ase.io import write as ase_write
+
+from mliport.structure_io import DEFAULT_STRUCTURE_NAMES, discover_structures
+from mliport.structure_io import read_structure as read
 
 from mliport.backend_selection import (
     NEP_RUNTIMES,
@@ -1237,7 +1240,7 @@ Examples:
         help=(
             "File glob to match, relative to INPUT_DIR; may span directories, "
             "e.g. '*/ewald_rank_*/1.cif' or '**/*.cif'. If omitted, discovers "
-            "*.cif, *.xyz, *.vasp and POSCAR* directly in INPUT_DIR."
+            "supported structure files directly in INPUT_DIR."
         ),
     )
     batch_parser.add_argument(
@@ -2521,7 +2524,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         # `results/`), so the default names are not searched next to an
         # `--incar` that lives elsewhere; say what was searched instead of only
         # reporting that nothing was found.
-        candidates = ["POSCAR", "CONTCAR", "structure.cif", "structure.xyz"]
+        candidates = DEFAULT_STRUCTURE_NAMES
         for default in candidates:
             if Path(default).exists():
                 structure_file = default
@@ -3372,14 +3375,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
             # Match the formats supported by BatchRunner/read(), not only CIF.
             # The old CLI duplicated discovery but forgot XYZ/VASP/POSCAR, so
             # valid directories were reported as empty.
-            files = sorted(
-                {
-                    *input_dir.glob("*.cif"),
-                    *input_dir.glob("*.xyz"),
-                    *input_dir.glob("*.vasp"),
-                    *input_dir.glob("POSCAR*"),
-                }
-            )
+            files = discover_structures(input_dir)
         if not files:
             if "pattern" in resolved.run_options:
                 print(f"No files matching '{pattern}' found in {input_dir}")

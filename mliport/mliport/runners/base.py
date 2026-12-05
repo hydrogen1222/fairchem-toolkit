@@ -356,7 +356,7 @@ class BaseRunner(ABC):
                 # FAIRChemCalculator already defaults these to 0 / 1, but set
                 # them explicitly so the run is deterministic.
                 atoms.info.setdefault("charge", 0)
-                atoms.info.setdefault("spin", 1)
+                atoms.info.setdefault("spin", atoms.info.get("spin_multiplicity", 1))
             else:
                 # Generic molecular engines (MACE/DPA/GRACE). MACE reads
                 # atoms.info["spin"] as *total spin* (number of unpaired

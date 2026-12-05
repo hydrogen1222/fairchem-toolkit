@@ -134,7 +134,7 @@ class SinglePointRunner(BaseRunner):
         # Run calculation with error handling
         try:
             energy = atoms.get_potential_energy()
-            forces = atoms.get_forces()
+            forces = atoms.get_forces(apply_constraint=False)
         except ValueError as e:
             error_msg = str(e)
             if "No edges found" in error_msg:

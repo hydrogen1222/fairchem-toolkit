@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ase.io import read
+from mliport.structure_io import read_structure as read
 from textual.containers import Container, Horizontal
 from textual.screen import Screen
 from textual.timer import Timer

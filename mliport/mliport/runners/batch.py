@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from ase.io import read
+from mliport.structure_io import discover_structures
+from mliport.structure_io import read_structure as read
 from tqdm import tqdm
 
 from mliport.protocols import CancellationRequested
@@ -164,9 +165,7 @@ class BatchRunner:
         if pattern is not None:
             files = list(input_dir.glob(pattern))
         else:
-            files = []
-            for supported_pattern in ("*.cif", "*.xyz", "*.vasp", "POSCAR*"):
-                files.extend(input_dir.glob(supported_pattern))
+            files = discover_structures(input_dir)
 
         # Remove duplicates and sort
         files = sorted(set(files))
