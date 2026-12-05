@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ase.constraints import FixAtoms, FixScaled, FixSymmetry
 from ase.io import write
 
 if TYPE_CHECKING:
@@ -65,6 +66,15 @@ class ContcarWriter:
 
             with open(output_path, "w", encoding="utf-8") as f:
                 f.write("\n".join(lines))
+
+    @staticmethod
+    def write_snapshot(atoms: Atoms, path: Path) -> bool:
+        """Write reusable ASE geometry; return whether CONTCAR can carry its constraints."""
+        snapshot = atoms.copy()
+        # FixSymmetry is a run-time optimizer policy, not a frozen-coordinate mask.
+        snapshot.set_constraint([c for c in snapshot.constraints if not isinstance(c, FixSymmetry)])
+        write(path, snapshot, format="traj")
+        return all(type(c) in (FixAtoms, FixScaled) for c in snapshot.constraints)
 
     def write_with_energy(
         self,

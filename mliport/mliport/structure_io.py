@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from ase import Atoms
 from ase.cell import Cell
-from ase.constraints import FixAtoms, FixCartesian
+from ase.constraints import FixAtoms, FixCartesian, FixScaled
 from ase.data import atomic_numbers
 from ase.io import read as ase_read
 from ase.units import Bohr
@@ -132,21 +132,28 @@ def _orca(text):
     outside = clean[:start.start()] + "\n" + tail[end.end():]
     if re.search(r"(?i)\b(?:scan|modify_internal|cartesianfreeze|freeze|fragments|bohrs|bohr)\b", outside):
         raise ValueError("Unsupported ORCA geometry, units or freeze directive")
-    fixed = []
+    masks = np.zeros((len(symbols), 3), dtype=bool)
     blocks = list(re.finditer(r"(?is)\bconstraints\b(.*?)\bend\b", outside))
     if len(re.findall(r"(?i)\bconstraints\b", outside)) != len(blocks):
         raise ValueError("Unterminated ORCA Constraints block")
     for block in blocks:
         body = block.group(1)
-        pattern = r"\{\s*C\s+(\d+)\s+C\s*\}"
+        pattern = r"\{\s*([CXYZ])\s+(\d+)(?::(\d+))?\s+C\s*\}"
         if re.sub(pattern, "", body, flags=re.I).strip():
-            raise ValueError("Only ORCA whole-atom constraints { C index C } supported")
-        fixed.extend(map(int, re.findall(pattern, body, re.I)))
-    if any(i >= len(symbols) for i in fixed):
-        raise ValueError("ORCA fixed index out of range")
+            raise ValueError("Only ORCA Cartesian C/X/Y/Z constraints at initial positions supported")
+        for axis, first, last in re.findall(pattern, body, re.I):
+            lo, hi = int(first), int(last or first)
+            if not 0 <= lo <= hi < len(symbols):
+                raise ValueError("ORCA fixed index out of range")
+            masks[lo:hi + 1] |= [axis.upper() in ("C", a) for a in "XYZ"]
     atoms = _build(symbols, positions, charge=start.group(1), mult=start.group(2))
-    if fixed:
-        atoms.set_constraint(FixAtoms(indices=sorted(set(fixed))))
+    constraints = []
+    full = np.flatnonzero(masks.all(axis=1))
+    if len(full):
+        constraints.append(FixAtoms(indices=full))
+    for i in np.flatnonzero(masks.any(axis=1) & ~masks.all(axis=1)):
+        constraints.append(FixCartesian(int(i), mask=masks[i]))
+    atoms.set_constraint(constraints)
     return atoms
 
 
@@ -212,6 +219,8 @@ def _cp2k(text):
     topology = one(*root, "TOPOLOGY", required=False)
     if any(row[0].upper() in {"COORD_FILE_NAME", "COORD_FILE_FORMAT", "MULTIPLE_UNIT_CELL", "CELL_FILE_NAME", "CELL_FILE_FORMAT"} for row in topology + cell_rows):
         raise ValueError("External CP2K geometry or replication must be expanded first")
+    if sections("EXT_RESTART"):
+        raise ValueError("CP2K EXT_RESTART may replace geometry; expand it before import")
     if sections(*root, "CELL", "CELL_REF"):
         raise ValueError("CP2K CELL_REF unsupported")
     abc = values(cell_rows, "ABC")
@@ -257,10 +266,13 @@ def _cp2k(text):
         positions.append([_number(x) * factor for x in row[1:]])
     if is_scaled:
         positions = np.asarray(positions) @ np.asarray(cell)
+    if cell.rank != 3 or cell.volume <= 0:
+        raise ValueError("CP2K input requires a non-singular cell")
     dft = one("FORCE_EVAL", "DFT", required=False)
     charge = values(dft, "CHARGE", ["0"])
     mult = values(dft, "MULTIPLICITY")
     atoms = _build(symbols, positions, cell=cell, pbc=pbc, charge=charge[0], mult=mult[0] if mult else None)
+    # CP2K defines COMPONENTS_TO_FIX in fractional coordinates.
     masks = np.zeros((len(atoms), 3), dtype=bool)
     for path, record in records:
         if "CONSTRAINT" not in path:
@@ -298,7 +310,7 @@ def _cp2k(text):
     if len(full):
         constraints.append(FixAtoms(indices=full))
     for i in np.flatnonzero(masks.any(axis=1) & ~masks.all(axis=1)):
-        constraints.append(FixCartesian(int(i), mask=masks[i]))
+        constraints.append(FixScaled(int(i), mask=masks[i]))
     atoms.set_constraint(constraints)
     return atoms
 

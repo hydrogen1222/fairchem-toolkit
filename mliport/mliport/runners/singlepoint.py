@@ -257,6 +257,9 @@ class SinglePointRunner(BaseRunner):
         if self.write_contcar:
             contcar_path = self.output_dir / "CONTCAR"
             writer = ContcarWriter()
+            if not writer.write_snapshot(atoms, self.output_dir / "structure.traj"):
+                self.log("CONTCAR skipped: constraints require structure.traj")
+                return
             writer.write_with_energy(
                 atoms,
                 contcar_path,

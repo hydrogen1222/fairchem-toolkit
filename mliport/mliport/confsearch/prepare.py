@@ -36,7 +36,7 @@ def load_frames(path: str | Path, *, what: str) -> list[Atoms]:
     if not location.exists():
         raise ConfsearchPreparationError(f"{what}: path not found: {location}")
     if location.is_dir():
-        files = discover_structures(location)
+        files = sorted(set(discover_structures(location)) | set(location.glob("*.json")))
         if not files:
             raise ConfsearchPreparationError(
                 f"{what}: directory {location} contains no structure files "
