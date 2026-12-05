@@ -118,7 +118,7 @@ class TaskFolder:
 def structure_target_name(source: str | Path) -> str:
     """The task-folder file name for a structure file (content unchanged)."""
     name = Path(source).name
-    if name.lower() in {"poscar", "contcar"}:
+    if name.upper().startswith(("POSCAR", "CONTCAR")):
         return "POSCAR"
     suffix = Path(source).suffix.lower()
     target = STRUCTURE_TARGETS.get(suffix)

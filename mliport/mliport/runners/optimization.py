@@ -179,13 +179,26 @@ class OptimizationRunner(BaseRunner):
         # Prepare atoms
         atoms = self._prepare_atoms(atoms)
         if self.cell_opt and atoms.constraints:
-            raise ValueError("Cell optimization with input constraints is not validated; use positions-only optimization")
-        fixed = sorted({int(i) for c in atoms.constraints if type(c) is FixAtoms for i in c.get_indices()})
+            raise ValueError(
+                "Cell optimization with input constraints is not validated; use positions-only optimization"
+            )
+        fixed = sorted(
+            {
+                int(i)
+                for c in atoms.constraints
+                if type(c) is FixAtoms
+                for i in c.get_indices()
+            }
+        )
         fixed_positions = atoms.positions[fixed].copy()
-        axis_constraints = [c for c in atoms.constraints if type(c) in (FixScaled, FixCartesian)]
+        axis_constraints = [
+            c for c in atoms.constraints if type(c) in (FixScaled, FixCartesian)
+        ]
         initial_positions = atoms.positions.copy()
         initial_scaled = atoms.get_scaled_positions(wrap=False).copy()
-        self.log(f"Input constraints: {len(atoms.constraints)}; fully frozen atoms: {len(fixed)}")
+        self.log(
+            f"Input constraints: {len(atoms.constraints)}; fully frozen atoms: {len(fixed)}"
+        )
 
         # Apply symmetry constraint
         if self.fix_symmetry:
@@ -227,7 +240,9 @@ class OptimizationRunner(BaseRunner):
             energy = atoms.get_potential_energy()
             forces = atoms.get_forces()
             forces_raw = atoms.get_forces(apply_constraint=False)
-            self._check_finite(atoms, energy, forces_raw, context="optimization raw forces")
+            self._check_finite(
+                atoms, energy, forces_raw, context="optimization raw forces"
+            )
 
             # Abort on NaN/inf before it pollutes the trajectory/outputs.
             self._check_finite(
@@ -297,17 +312,26 @@ class OptimizationRunner(BaseRunner):
             forces = atoms.get_forces()
             self._check_finite(atoms, energy, forces, context="optimization final")
             forces_raw = atoms.get_forces(apply_constraint=False)
-            self._check_finite(atoms, energy, forces_raw, context="optimization final raw forces")
-            if not np.allclose(atoms.positions[fixed], fixed_positions, atol=1e-10, rtol=0):
+            self._check_finite(
+                atoms, energy, forces_raw, context="optimization final raw forces"
+            )
+            if not np.allclose(
+                atoms.positions[fixed], fixed_positions, atol=1e-10, rtol=0
+            ):
                 raise RuntimeError("Frozen atoms moved during optimization")
             for constraint in axis_constraints:
                 indices = constraint.get_indices()
                 if type(constraint) is FixScaled:
-                    delta = atoms.get_scaled_positions(wrap=False)[indices] - initial_scaled[indices]
+                    delta = (
+                        atoms.get_scaled_positions(wrap=False)[indices]
+                        - initial_scaled[indices]
+                    )
                 else:
                     delta = atoms.positions[indices] - initial_positions[indices]
                 if not np.allclose(delta[:, constraint.mask], 0, atol=1e-10, rtol=0):
-                    raise RuntimeError("Frozen coordinate components moved during optimization")
+                    raise RuntimeError(
+                        "Frozen coordinate components moved during optimization"
+                    )
             stress = None
             if self.calculator.has_stress and atoms.pbc.any():
                 stress = atoms.get_stress()

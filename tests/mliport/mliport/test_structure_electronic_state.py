@@ -4,6 +4,7 @@ UMA ``omol`` consumes total charge and spin multiplicity.  Every other task
 has no such input, so a non-neutral or open-shell declaration must be refused
 unless the user states the matching option explicitly.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -28,9 +29,9 @@ def _gaussian_molecule(charge, mult):
 
 
 def _gaussian_periodic(charge, mult):
-    return (
-        "#p opt\n\nt\n\n%d %d\nCu 0 0 0\nTv 3.6 0 0\nTv 0 3.6 0\nTv 0 0 3.6\n\n"
-        % (charge, mult)
+    return "#p opt\n\nt\n\n%d %d\nCu 0 0 0\nTv 3.6 0 0\nTv 0 3.6 0\nTv 0 0 3.6\n\n" % (
+        charge,
+        mult,
     )
 
 
@@ -59,7 +60,9 @@ PERIODIC_FILES = {"gaussian.gjf": _gaussian_periodic, "cp2k.inp": _cp2k_periodic
 def _prepare(tmp_path, name, text, task, **options):
     path = tmp_path / name
     path.write_text(text)
-    runner = SinglePointRunner(_Wrapper(task), output_dir=tmp_path / "o", verbose=False, **options)
+    runner = SinglePointRunner(
+        _Wrapper(task), output_dir=tmp_path / "o", verbose=False, **options
+    )
     return runner._prepare_atoms(read_structure(path))
 
 

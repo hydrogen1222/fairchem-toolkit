@@ -150,3 +150,7 @@ mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task oc20 --no-cell-o
 Optimization checks whole-atom and component-wise frozen coordinates, and the
 JSON contains both raw and constraint-applied forces. Single-point forces are
 raw. Constrained variable-cell relaxation is refused.
+
+A CIF or plain XYZ has no freeze mask, and a POSCAR cannot say "isolated". Prepare
+a reusable TRAJ once with [`mliport structure`](../structure-inputs.md#preparing-a-structure-explicitly)
+and use it as the input.

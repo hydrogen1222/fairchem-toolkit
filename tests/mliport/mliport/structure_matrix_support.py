@@ -5,6 +5,7 @@ periodicity / freeze combination that the format can express, then read back.
 Constraint equality is judged by what the constraints *do* to a displacement
 and a force (representation independent), never by their ASE class names.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -151,7 +152,9 @@ def write_cp2k(path: Path, truth: Atoms, freeze: str) -> None:
     periodic = "".join(a for a, p in zip("XYZ", truth.pbc, strict=False) if p) or "NONE"
     lines = ["&FORCE_EVAL", "  &SUBSYS", "    &CELL"]
     for name, vector in zip("ABC", truth.cell, strict=False):
-        lines.append(f"      {name} [angstrom] " + " ".join(f"{v:.12f}" for v in vector))
+        lines.append(
+            f"      {name} [angstrom] " + " ".join(f"{v:.12f}" for v in vector)
+        )
     lines += [f"      PERIODIC {periodic}", "    &END CELL", "    &COORD"]
     lines += [f"      {_xyz_row(atom)}" for atom in truth]
     lines += ["    &END COORD", "  &END SUBSYS", "&END FORCE_EVAL"]
@@ -188,19 +191,102 @@ class FormatSpec:
 
 ALL_FREEZE = FREEZE_KINDS
 FORMATS: tuple[FormatSpec, ...] = (
-    FormatSpec("poscar", "POSCAR", ("crystal_3d",), ALL_FREEZE, FRACTIONAL, _ase_writer("vasp")),
-    FormatSpec("contcar", "CONTCAR", ("crystal_3d",), ALL_FREEZE, FRACTIONAL, _ase_writer("vasp")),
-    FormatSpec("vasp_suffix", "slab.vasp", ("crystal_3d",), ALL_FREEZE, FRACTIONAL, _ase_writer("vasp")),
-    FormatSpec("cif", "structure.cif", ("crystal_3d",), ("none",), CARTESIAN, _ase_writer("cif"), True),
-    FormatSpec("xyz_plain", "structure.xyz", ("isolated",), ("none",), CARTESIAN, _ase_writer("xyz")),
-    FormatSpec("extxyz", "structure.extxyz", PBC_KINDS, ALL_FREEZE, CARTESIAN, _ase_writer("extxyz")),
-    FormatSpec("traj_cartesian", "structure.traj", PBC_KINDS, ALL_FREEZE, CARTESIAN, _ase_writer("traj")),
-    FormatSpec("traj_fractional", "structure.traj", PBC_KINDS, ALL_FREEZE, FRACTIONAL, _ase_writer("traj")),
-    FormatSpec("pdb", "structure.pdb", ("crystal_3d", "isolated"), ("none",), CARTESIAN, _ase_writer("proteindatabank"), True),
-    FormatSpec("gaussian", "structure.gjf", ("crystal_3d", "slab_2d", "isolated"), ("none", "whole"), CARTESIAN, write_gjf),
-    FormatSpec("cp2k_inp", "structure.inp", ("crystal_3d", "slab_2d", "isolated_boxed"), ALL_FREEZE, FRACTIONAL, write_cp2k),
-    FormatSpec("cp2k_restart", "structure.restart", ("crystal_3d", "slab_2d", "isolated_boxed"), ALL_FREEZE, FRACTIONAL, write_cp2k),
-    FormatSpec("orca_inp", "structure.inp", ("isolated",), ALL_FREEZE, CARTESIAN, write_orca),
+    FormatSpec(
+        "poscar", "POSCAR", ("crystal_3d",), ALL_FREEZE, FRACTIONAL, _ase_writer("vasp")
+    ),
+    FormatSpec(
+        "contcar",
+        "CONTCAR",
+        ("crystal_3d",),
+        ALL_FREEZE,
+        FRACTIONAL,
+        _ase_writer("vasp"),
+    ),
+    FormatSpec(
+        "vasp_suffix",
+        "slab.vasp",
+        ("crystal_3d",),
+        ALL_FREEZE,
+        FRACTIONAL,
+        _ase_writer("vasp"),
+    ),
+    FormatSpec(
+        "cif",
+        "structure.cif",
+        ("crystal_3d",),
+        ("none",),
+        CARTESIAN,
+        _ase_writer("cif"),
+        True,
+    ),
+    FormatSpec(
+        "xyz_plain",
+        "structure.xyz",
+        ("isolated",),
+        ("none",),
+        CARTESIAN,
+        _ase_writer("xyz"),
+    ),
+    FormatSpec(
+        "extxyz",
+        "structure.extxyz",
+        PBC_KINDS,
+        ALL_FREEZE,
+        CARTESIAN,
+        _ase_writer("extxyz"),
+    ),
+    FormatSpec(
+        "traj_cartesian",
+        "structure.traj",
+        PBC_KINDS,
+        ALL_FREEZE,
+        CARTESIAN,
+        _ase_writer("traj"),
+    ),
+    FormatSpec(
+        "traj_fractional",
+        "structure.traj",
+        PBC_KINDS,
+        ALL_FREEZE,
+        FRACTIONAL,
+        _ase_writer("traj"),
+    ),
+    FormatSpec(
+        "pdb",
+        "structure.pdb",
+        ("crystal_3d", "isolated"),
+        ("none",),
+        CARTESIAN,
+        _ase_writer("proteindatabank"),
+        True,
+    ),
+    FormatSpec(
+        "gaussian",
+        "structure.gjf",
+        ("crystal_3d", "slab_2d", "isolated"),
+        ("none", "whole"),
+        CARTESIAN,
+        write_gjf,
+    ),
+    FormatSpec(
+        "cp2k_inp",
+        "structure.inp",
+        ("crystal_3d", "slab_2d", "isolated_boxed"),
+        ALL_FREEZE,
+        FRACTIONAL,
+        write_cp2k,
+    ),
+    FormatSpec(
+        "cp2k_restart",
+        "structure.restart",
+        ("crystal_3d", "slab_2d", "isolated_boxed"),
+        ALL_FREEZE,
+        FRACTIONAL,
+        write_cp2k,
+    ),
+    FormatSpec(
+        "orca_inp", "structure.inp", ("isolated",), ALL_FREEZE, CARTESIAN, write_orca
+    ),
 )
 
 

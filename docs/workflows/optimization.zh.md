@@ -123,3 +123,7 @@ mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task oc20 --no-cell-o
 
 优化会检查整原子和分量冻结的位移，JSON 同时包含原始力和约束后的力；单点输出
 原始力。约束与变胞优化的组合会被拒绝。
+
+CIF 和普通 XYZ 没有冻结标记，POSCAR 也无法表示“孤立”。可以先用
+[`mliport structure`](../structure-inputs.md)生成一个可重复使用的 TRAJ，
+再作为输入。

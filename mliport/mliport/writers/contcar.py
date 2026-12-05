@@ -88,7 +88,9 @@ class ContcarWriter:
         """Write reusable ASE geometry; return whether CONTCAR can carry its constraints."""
         snapshot = atoms.copy()
         # FixSymmetry is a run-time optimizer policy, not a frozen-coordinate mask.
-        snapshot.set_constraint([c for c in snapshot.constraints if not isinstance(c, FixSymmetry)])
+        snapshot.set_constraint(
+            [c for c in snapshot.constraints if not isinstance(c, FixSymmetry)]
+        )
         write(path, snapshot, format="traj")
         return ContcarWriter.carries_constraints(snapshot)
 

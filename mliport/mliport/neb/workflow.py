@@ -124,7 +124,6 @@ def _options_dict(options: NEBOptions) -> dict[str, Any]:
     return {item.name: getattr(options, item.name) for item in fields(options)}
 
 
-
 def _resolve_state(prepared, task, molecular, charge, spin, label):
     try:
         resolve_electronic_state(

@@ -46,7 +46,8 @@
 `oc20`、`omat` 或 `bulk` 运行。二维周期（`T T F`）的文件可以读取和保存，但所有
 task 都会拒绝，因为尚无模型经过验证。放在 POSCAR 盒子里的分子，按文件定义是
 周期的，因此 `omol` 与 `molecule` 会拒绝；这类分子请用 XYZ、`pbc="F F F"` 的
-extXYZ、Gaussian、ORCA 或 `PERIODIC NONE` 的 CP2K 提供。
+extXYZ、Gaussian、ORCA 或 `PERIODIC NONE` 的 CP2K 提供，或者用
+`mliport structure --pbc none` 显式声明（见下）。
 
 UMA 是一个模型加多个 task 头，所以同一个权重可以服务两类体系；但各 task 头不能互换，
 不同 task 的能量也不可比。
@@ -81,6 +82,29 @@ CP2K 的 `structure.inp`（`&FIXED_ATOMS`）和 extXYZ 的 `move_mask` 同样可
 extXYZ 为每个原子保存一个约束。读取后，等价的约束会合并：完全冻结的原子合成一个
 整原子约束，分量掩码相同的原子共用一个约束。合并是精确的（对任意位移的作用不变）
 且幂等，这样 MD 能识别它支持的简单情形。
+
+## 显式准备结构文件
+
+当文件说不清你的意图时（POSCAR 盒子里的分子、想按“真空层三维周期”处理的 `T T F` slab、
+没有冻结标记的 CIF），`mliport structure` 会写出一个新的 `.traj`，把改动变成显式的。
+运行时不做任何猜测；改过的周期性或冻结都写在可以检查的文件里。
+
+```bash
+# POSCAR 盒子里的分子：声明为孤立体系，供 omol / molecule 使用
+mliport structure mol.vasp --pbc none --output mol.traj
+
+# CIF slab：冻结第 1-100 号原子（从 1 开始）后固定底层弛豫
+mliport structure slab.cif --freeze-indices 1-100 --output slab.traj
+
+# 放进 15 Å 盒子并按周期体系处理的 XYZ 分子
+mliport structure molecule.xyz --cell 15 15 15 --pbc xyz --output periodic.traj
+```
+
+`--pbc` 取 `none` 或周期轴（`x`、`xy`、`xyz` 等）。`--cell` 接受 3 个长度、6 个晶胞参数
+或 9 个按行排列的矢量；笛卡尔坐标不随晶胞缩放。`--freeze-indices` 追加整原子冻结，
+并与已有冻结合并。命令拒绝覆盖输出文件、拒绝修改已带约束输入的晶胞、拒绝在没有三个
+独立晶胞矢量时设为周期。把 slab 沿真空方向设为周期时，真空层必须足够宽，使 slab 不与
+自身的镜像相互作用。
 
 ## 输出
 

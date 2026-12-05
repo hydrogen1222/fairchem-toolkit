@@ -1,4 +1,5 @@
 """Every file format x periodicity x freeze combination reads back faithfully."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -72,7 +73,9 @@ def test_constraints_are_canonical(tmp_path, case):
     if whole:
         expected.append((FixAtoms, whole))
     if partial:
-        expected.append((FixCartesian if spec.semantics == CARTESIAN else FixScaled, partial))
+        expected.append(
+            (FixCartesian if spec.semantics == CARTESIAN else FixScaled, partial)
+        )
     actual = [
         (type(c), sorted(int(i) for i in c.get_indices())) for c in atoms.constraints
     ]

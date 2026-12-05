@@ -20,17 +20,15 @@ from mliport.confsearch.index_spec import parse_index_spec
 from mliport.confsearch.placement import place_molecule
 from mliport.confsearch.regions import resolve_regions, validate_all
 from mliport.neb.io import file_sha256
-from mliport.structure_io import (
-    STRUCTURE_SUFFIXES,
-    discover_structures,
-    read_structure as ase_read,
-)
+from mliport.structure_io import STRUCTURE_SUFFIXES, discover_structures, read_structure
 
 if TYPE_CHECKING:
     from ase import Atoms
 
     from mliport.confsearch.options import ConfsearchOptions
 
+
+ase_read = read_structure
 
 
 def load_frames(path: str | Path, *, what: str) -> list[Atoms]:
@@ -39,7 +37,9 @@ def load_frames(path: str | Path, *, what: str) -> list[Atoms]:
     if not location.exists():
         raise ConfsearchPreparationError(f"{what}: path not found: {location}")
     if location.is_dir():
-        files = sorted(set(discover_structures(location)) | set(location.glob("*.json")))
+        files = sorted(
+            set(discover_structures(location)) | set(location.glob("*.json"))
+        )
         if not files:
             raise ConfsearchPreparationError(
                 f"{what}: directory {location} contains no structure files "
@@ -77,7 +77,7 @@ def _fixed_indices(atoms: Atoms) -> tuple[int, ...]:
 def _electronic_state(atoms: Atoms) -> tuple:
     return (
         atoms.info.get("charge", None),
-        atoms.info.get("spin", None),
+        atoms.info.get("spin", atoms.info.get("spin_multiplicity")),
     )
 
 

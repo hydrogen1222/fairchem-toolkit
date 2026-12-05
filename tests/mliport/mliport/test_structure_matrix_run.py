@@ -9,6 +9,7 @@ Task domains
              need full 3D periodicity and a valid cell
   molecular  ``omol`` / ``molecule`` need a nonperiodic structure
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -143,7 +144,9 @@ def test_pbc_gate_for_every_file_and_task(tmp_path, case, task):
     spec, pbc_kind, freeze = case
     path, _ = write_case(tmp_path, spec, pbc_kind, freeze)
     atoms = read_structure(path)
-    runner = SinglePointRunner(_Wrapper(task), output_dir=tmp_path / "out", verbose=False)
+    runner = SinglePointRunner(
+        _Wrapper(task), output_dir=tmp_path / "out", verbose=False
+    )
 
     if not gate_allows(pbc_kind, task):
         with pytest.raises(ValueError, match="requires"):
@@ -155,7 +158,9 @@ def test_pbc_gate_for_every_file_and_task(tmp_path, case, task):
     assert len(prepared.constraints) == len(atoms.constraints)
     moved_in, forces_in = constraint_effect(atoms)
     moved_out, forces_out = constraint_effect(prepared)
-    np.testing.assert_allclose(moved_out - prepared.positions, moved_in - atoms.positions, atol=1e-9)
+    np.testing.assert_allclose(
+        moved_out - prepared.positions, moved_in - atoms.positions, atol=1e-9
+    )
     np.testing.assert_allclose(forces_out, forces_in, atol=1e-9)
 
 
@@ -176,7 +181,9 @@ def test_calculation_matrix(tmp_path, case, task, run):
         results = runner.run(atoms)
     except ValueError as exc:
         refusal = str(exc)
-    assert (refusal is None) == expected, refusal or "a refused combination ran silently"
+    assert (refusal is None) == expected, (
+        refusal or "a refused combination ran silently"
+    )
     if refusal is not None:
         return
 
@@ -210,7 +217,11 @@ def test_calculation_matrix(tmp_path, case, task, run):
         assert _violates(constraints, prepared_reference, final.positions) < 1e-8
         moved, forces = constraint_effect(final)
         expected_moved, expected_forces = constraint_effect(prepared_reference)
-        np.testing.assert_allclose(moved - final.positions, expected_moved - prepared_reference.positions, atol=1e-8)
+        np.testing.assert_allclose(
+            moved - final.positions,
+            expected_moved - prepared_reference.positions,
+            atol=1e-8,
+        )
         np.testing.assert_allclose(forces, expected_forces, atol=1e-8)
     else:
         frames = read(out / "raw" / "trajectory.traj", index=":")

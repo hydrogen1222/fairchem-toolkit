@@ -53,7 +53,8 @@ system and runs with `oc20`, `omat` or `bulk`. A 2D-periodic `T T F` file is rea
 and kept, but is refused by every task, because no model has been validated for
 it. A molecule placed in a POSCAR box is periodic by file definition, so it is
 refused by `omol` and `molecule`; give such a molecule as XYZ, extXYZ with
-`pbc="F F F"`, Gaussian, ORCA or CP2K with `PERIODIC NONE`.
+`pbc="F F F"`, Gaussian, ORCA or CP2K with `PERIODIC NONE`, or declare it
+explicitly with `mliport structure --pbc none` (below).
 
 UMA is one model with several task heads, so one checkpoint serves both kinds of
 system, but a head is not interchangeable with another and energies from
@@ -92,6 +93,34 @@ constraints are merged: all fully frozen atoms become one whole-atom constraint
 and atoms with the same component mask share one constraint. This is exact (the
 effect on any displacement is unchanged), idempotent, and lets MD recognize the
 simple cases it supports.
+
+## Preparing a structure explicitly
+
+When a file cannot say what you mean (a molecule in a POSCAR box, a `T T F` slab
+you want to treat as 3D periodic with vacuum, a CIF with no freeze mask),
+`mliport structure` writes a new `.traj` with the change made explicit. Nothing
+is guessed at run time; the changed periodicity or freeze is in a file you can
+inspect.
+
+```bash
+# molecule written as a POSCAR box: make it isolated for omol / molecule tasks
+mliport structure mol.vasp --pbc none --output mol.traj
+
+# a CIF slab: freeze atoms 1-100 (one-based) for a fixed-bottom relaxation
+mliport structure slab.cif --freeze-indices 1-100 --output slab.traj
+
+# an XYZ molecule placed in a 15 Å box and treated as periodic
+mliport structure molecule.xyz --cell 15 15 15 --pbc xyz --output periodic.traj
+```
+
+`--pbc` takes `none` or the periodic axes (`x`, `xy`, `xyz`, ...). `--cell` takes
+3 lengths, 6 cell parameters or 9 row-major vectors; Cartesian positions are not
+scaled with the cell. `--freeze-indices` adds whole-atom freezes and merges them
+with existing ones. The command refuses to overwrite its output, to change the
+cell of an input that already has constraints, and to make a structure periodic
+without three independent cell vectors. When you make a slab periodic along the
+vacuum direction, the vacuum gap must be wide enough that the slab does not
+interact with its own image.
 
 ## Outputs
 

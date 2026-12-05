@@ -183,7 +183,9 @@ def build_model_xyz(atoms: Atoms, path: str | Path) -> Path:
     """
     destination = Path(path)
     if atoms.constraints:
-        raise ValueError("Native GPUMD cannot preserve ASE constraints; choose an ASE runtime")
+        raise ValueError(
+            "Native GPUMD cannot preserve ASE constraints; choose an ASE runtime"
+        )
     symbols = list(atoms.get_chemical_symbols())
     if not symbols:
         raise ValueError("Cannot write a GPUMD model.xyz for an empty structure")

@@ -3,6 +3,7 @@
 Native GPUMD, confsearch, the batch/wizard discovery and NEB endpoint
 preparation each have their own acceptance rule; this pins all of them.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -26,6 +27,7 @@ from tests.mliport.mliport.structure_matrix_support import (
 from tests.mliport.mliport.test_structure_matrix_run import (
     MOLECULAR_TASKS,
     PERIODIC_TASKS,
+    _Wrapper,
     gate_allows,
 )
 
@@ -83,7 +85,9 @@ def test_discovery_and_task_folder_keep_the_file(tmp_path, case):
     copied, original = read_structure(folder.structure), read_structure(path)
     np.testing.assert_array_equal(copied.pbc, original.pbc)
     np.testing.assert_allclose(copied.positions, original.positions)
-    for got, want in zip(constraint_effect(copied), constraint_effect(original), strict=True):
+    for got, want in zip(
+        constraint_effect(copied), constraint_effect(original), strict=True
+    ):
         np.testing.assert_allclose(got, want)
 
 
@@ -116,3 +120,48 @@ def test_neb_accepts_only_whole_atom_freezes(tmp_path, case):
     else:
         with pytest.raises(NEBPreparationError, match="FixAtoms"):
             neb_fixed_indices(atoms)
+
+
+@pytest.mark.parametrize("task", [*PERIODIC_TASKS, *MOLECULAR_TASKS])
+@pytest.mark.parametrize("pbc", ["none", "xyz"])
+@pytest.mark.parametrize("case", CASES, ids=IDS)
+def test_explicit_pbc_preparation_opens_the_matching_task(tmp_path, case, pbc, task):
+    """`mliport structure --pbc` is the only way to change a file's periodicity.
+
+    The prepared TRAJ must pass exactly the gate its declared PBC implies, keep
+    every freeze, and never leave the original file touched.
+    """
+    from mliport.runners.singlepoint import SinglePointRunner
+    from mliport.structure_io import prepare_structure
+
+    spec, pbc_kind, freeze = case
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    path, _ = write_case(source_dir, spec, pbc_kind, freeze)
+    original_bytes = path.read_bytes()
+    original = read_structure(path)
+    if pbc == "xyz" and original.cell.rank != 3:
+        pytest.skip("periodic output needs three cell vectors")
+
+    prepared_path = tmp_path / "prepared.traj"
+    prepare_structure(path, prepared_path, pbc=pbc)
+    assert path.read_bytes() == original_bytes
+    prepared = read_structure(prepared_path)
+    assert prepared.pbc.tolist() == [pbc == "xyz"] * 3
+    assert len(prepared.constraints) == len(original.constraints)
+
+    runner = SinglePointRunner(
+        _Wrapper(task), output_dir=tmp_path / "out", verbose=False
+    )
+    expect_periodic = pbc == "xyz"
+    if expect_periodic != (task in PERIODIC_TASKS):
+        with pytest.raises(ValueError, match="requires"):
+            runner._prepare_atoms(prepared)
+        return
+    ready = runner._prepare_atoms(prepared)
+    moved_in, forces_in = constraint_effect(original)
+    moved_out, forces_out = constraint_effect(ready)
+    np.testing.assert_allclose(
+        moved_out - ready.positions, moved_in - original.positions, atol=1e-9
+    )
+    np.testing.assert_allclose(forces_out, forces_in, atol=1e-9)
