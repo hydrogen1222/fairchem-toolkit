@@ -31,4 +31,4 @@ jobs:
           # through the checks API as well as in the log.
           uvx ruff@0.5.1 format --check mliport/mliport tests scripts \
             | sed -n 's/^Would reformat: \(.*\)$/::error file=\1::ruff format would reformat this file/p;t;p'
-          uvx ruff@0.5.1 format --check mliport/mliport tests scripts
+          uvx ruff@0.5.1 format --diff mliport/mliport tests scripts
