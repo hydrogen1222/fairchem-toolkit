@@ -174,3 +174,11 @@ constraints; CONTCAR remains a compatibility export and cannot represent an
 isolated molecule's PBC. Unsupported VASP constraint types skip CONTCAR; use
 the snapshot instead. Native GPUMD rejects constrained inputs rather than
 silently discarding them. Constrained variable-cell relaxation is not validated.
+
+For formats without a freeze mask, explicitly prepare a reusable TRAJ:
+```bash
+mliport structure slab.cif --freeze-indices 1-100 --output slab.traj
+mliport structure molecule.xyz --cell 15 15 15 --pbc xyz --output periodic.traj
+```
+Indices are one-based. Cell/PBC changes are explicit; Cartesian positions are
+not scaled. The source file is never overwritten and existing constraints are retained.

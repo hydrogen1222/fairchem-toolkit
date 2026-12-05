@@ -13,8 +13,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from ase.constraints import FixAtoms
-from mliport.structure_io import STRUCTURE_SUFFIXES, discover_structures
-from mliport.structure_io import read_structure as ase_read
 
 from mliport.confsearch.engine import PreparedStart
 from mliport.confsearch.errors import ConfsearchPreparationError
@@ -22,6 +20,8 @@ from mliport.confsearch.index_spec import parse_index_spec
 from mliport.confsearch.placement import place_molecule
 from mliport.confsearch.regions import resolve_regions, validate_all
 from mliport.neb.io import file_sha256
+from mliport.structure_io import STRUCTURE_SUFFIXES, discover_structures
+from mliport.structure_io import read_structure as ase_read
 
 if TYPE_CHECKING:
     from ase import Atoms
@@ -74,7 +74,7 @@ def _fixed_indices(atoms: Atoms) -> tuple[int, ...]:
 def _electronic_state(atoms: Atoms) -> tuple:
     return (
         atoms.info.get("charge", None),
-        atoms.info.get("spin", None),
+        atoms.info.get("spin", atoms.info.get("spin_multiplicity")),
     )
 
 

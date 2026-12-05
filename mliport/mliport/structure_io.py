@@ -14,6 +14,7 @@ from ase.cell import Cell
 from ase.constraints import FixAtoms, FixCartesian, FixScaled
 from ase.data import atomic_numbers
 from ase.io import read as ase_read
+from ase.io import write
 from ase.units import Bohr
 
 CUSTOM_SUFFIXES = {".gjf", ".com", ".inp", ".restart"}
@@ -350,3 +351,59 @@ def read_structure(path: str | Path, index=-1, **kwargs):
     if isinstance(result, list):
         return [_validate(atoms) for atoms in result]
     return _validate(result)
+
+
+def prepare_structure(
+    source: str | Path, destination: str | Path, *,
+    pbc: str | None = None, cell=None, freeze_indices: str | None = None,
+) -> Atoms:
+    """Explicitly supplement geometry, preserving existing freezes and atom order.
+
+    Input coordinates are Cartesian and are not scaled when the cell changes.
+    Added indices are one-based; no existing constraint is removed.
+    """
+    atoms = read_structure(source).copy()
+    output = Path(destination).expanduser()
+    if output.suffix.lower() != ".traj":
+        raise ValueError("Prepared structures must use .traj to preserve constraints/PBC")
+    if output.exists():
+        raise ValueError(f"Refusing to overwrite {output}")
+    if cell is not None:
+        if len(cell) not in (3, 6, 9):
+            raise ValueError("--cell requires 3, 6 or 9 values")
+        if not np.isfinite(cell).all():
+            raise ValueError("Non-finite cell")
+        if atoms.constraints:
+            raise ValueError("Changing the cell of a constrained input is ambiguous; prepare cell first")
+        atoms.set_cell(Cell(np.reshape(cell, (3, 3))) if len(cell) == 9 else Cell.new(cell), scale_atoms=False)
+    if pbc is not None:
+        if pbc not in {"none", "x", "y", "z", "xy", "xz", "yz", "xyz"}:
+            raise ValueError("Invalid explicit PBC")
+        atoms.pbc = [axis in pbc for axis in "xyz"]
+    if freeze_indices is not None:
+        indices = set()
+        for token in freeze_indices.split(","):
+            match = re.fullmatch(r"(\d+)(?:-(\d+))?", token.strip())
+            if not match:
+                raise ValueError("Expected comma-separated 1-based atom indices/ranges")
+            lo = int(match.group(1))
+            hi = int(match.group(2) or lo)
+            if not 1 <= lo <= hi <= len(atoms):
+                raise ValueError("Frozen atom index out of range")
+            indices.update(range(lo - 1, hi))
+        # Merge whole-atom FixAtoms to avoid double-counting frozen DOF.
+        others = []
+        for constraint in atoms.constraints:
+            if type(constraint) is FixAtoms:
+                indices.update(map(int, constraint.get_indices()))
+            else:
+                if indices.intersection(map(int, constraint.get_indices())):
+                    raise ValueError("Added freeze overlaps a partial or other existing constraint")
+                others.append(constraint)
+        atoms.set_constraint([*others, FixAtoms(indices=sorted(indices))])
+    _validate(atoms)
+    if atoms.pbc.any() and atoms.cell.rank != 3:
+        raise ValueError("Prepared periodic geometry requires three independent cell vectors")
+    # Use a new file only, preserving the original input.
+    write(output, atoms, format="traj")
+    return atoms

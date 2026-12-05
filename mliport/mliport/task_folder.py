@@ -30,7 +30,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from mliport.structure_io import CUSTOM_SUFFIXES, DEFAULT_STRUCTURE_NAMES, read_structure
+from mliport.structure_io import (
+    CUSTOM_SUFFIXES,
+    DEFAULT_STRUCTURE_NAMES,
+    read_structure,
+)
 
 TASK_CALC_TYPES = ("sp", "opt", "md", "neb", "confsearch")
 
@@ -114,7 +118,7 @@ class TaskFolder:
 def structure_target_name(source: str | Path) -> str:
     """The task-folder file name for a structure file (content unchanged)."""
     name = Path(source).name
-    if name.lower() in {"poscar", "contcar"}:
+    if name.upper().startswith(("POSCAR", "CONTCAR")):
         return "POSCAR"
     suffix = Path(source).suffix.lower()
     target = STRUCTURE_TARGETS.get(suffix)

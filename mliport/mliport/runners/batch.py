@@ -19,14 +19,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from mliport.structure_io import discover_structures
-from mliport.structure_io import read_structure as read
 from tqdm import tqdm
 
 from mliport.protocols import CancellationRequested
 from mliport.run_status import RunOutcome, classify_result
 from mliport.runners.optimization import OptimizationRunner
 from mliport.runners.singlepoint import SinglePointRunner
+from mliport.structure_io import discover_structures
+from mliport.structure_io import read_structure as read
 from mliport.writers.json_writer import JsonWriter
 
 if TYPE_CHECKING:

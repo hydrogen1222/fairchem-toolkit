@@ -8,7 +8,8 @@ from ase.constraints import FixAtoms, FixCartesian, FixScaled
 from ase.io import write
 
 from mliport.gpumd.input import build_model_xyz
-from mliport.structure_io import discover_structures, read_structure
+from mliport.runners.singlepoint import SinglePointRunner
+from mliport.structure_io import discover_structures, prepare_structure, read_structure
 
 
 @pytest.mark.parametrize("pbc", [False, True, [True, True, False]])
@@ -136,3 +137,51 @@ def test_discovery(tmp_path):
     for name in names:
         (tmp_path / name).touch()
     assert {path.name for path in discover_structures(tmp_path)} == set(names[:4])
+
+
+@pytest.mark.parametrize("task", ["bulk", "molecule", "omat", "omol", "oc20", "oc25", "odac", "omc"])
+@pytest.mark.parametrize("pbc", [
+    (False, False, False), (True, False, False), (False, True, False),
+    (False, False, True), (True, True, False), (True, False, True),
+    (False, True, True), (True, True, True),
+])
+@pytest.mark.parametrize("frozen", [False, True])
+def test_task_pbc_constraint_gate(tmp_path, task, pbc, frozen):
+    class Wrapper:
+        has_stress = True
+
+    wrapper = Wrapper()
+    wrapper.task = task
+    atoms = Atoms("Li2", positions=[[1, 1, 1], [2, 2, 2]], cell=[8, 8, 8], pbc=pbc)
+    if frozen:
+        atoms.set_constraint(FixAtoms(indices=[0]))
+    runner = SinglePointRunner(wrapper, output_dir=tmp_path, verbose=False)
+    accepted = not any(pbc) if task in {"molecule", "omol"} else all(pbc)
+    if accepted:
+        prepared = runner._prepare_atoms(atoms)
+        np.testing.assert_array_equal(prepared.pbc, pbc)
+        assert bool(prepared.constraints) == frozen
+    else:
+        with pytest.raises(ValueError, match="periodic"):
+            runner._prepare_atoms(atoms)
+
+
+def test_prepare_plain_xyz(tmp_path):
+    src = tmp_path / "plain.xyz"
+    src.write_text("2\nplain\nLi 1 1 1\nLi 2 2 2\n")
+    dest = tmp_path / "prepared.traj"
+    prepare_structure(src, dest, pbc="xyz", cell=[8, 9, 10], freeze_indices="1")
+    atoms = read_structure(dest)
+    assert atoms.pbc.all()
+    assert atoms.constraints[0].get_indices().tolist() == [0]
+    np.testing.assert_allclose(atoms.positions, [[1, 1, 1], [2, 2, 2]])
+    assert not read_structure(src).pbc.any()
+    with pytest.raises(ValueError, match="overwrite"):
+        prepare_structure(src, dest)
+
+
+def test_prepare_rejects_periodic_xyz_without_cell(tmp_path):
+    src = tmp_path / "plain.xyz"
+    src.write_text("1\nplain\nLi 1 1 1\n")
+    with pytest.raises(ValueError, match="cell"):
+        prepare_structure(src, tmp_path / "prepared.traj", pbc="xyz")

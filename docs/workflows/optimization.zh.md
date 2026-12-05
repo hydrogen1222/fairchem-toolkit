@@ -143,3 +143,11 @@ mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task omat --no-cell-o
 输入约束。CONTCAR 是兼容性输出，无法表达孤立分子的非周期性；不能用
 VASP 表达的约束跳过 CONTCAR，使用 TRAJ。原生 GPUMD 拒绝带约束的输入，
 约束与变胞优化的组合暂不开放。
+
+对于没有冻结标记的 CIF 或普通 XYZ，先生成保留全部元数据的 TRAJ：
+```bash
+mliport structure slab.cif --freeze-indices 1-100 --output slab.traj
+mliport structure molecule.xyz --cell 15 15 15 --pbc xyz --output periodic.traj
+```
+编号从 1 开始；晶胞/PBC 修改必须显式指定，坐标不随晶胞缩放。
+已有约束不删除，原文件不覆盖。
