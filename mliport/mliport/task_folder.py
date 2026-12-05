@@ -30,7 +30,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from mliport.structure_io import CUSTOM_SUFFIXES, DEFAULT_STRUCTURE_NAMES, read_structure
+from mliport.structure_io import (
+    CUSTOM_SUFFIXES,
+    DEFAULT_STRUCTURE_NAMES,
+    read_structure,
+)
 
 TASK_CALC_TYPES = ("sp", "opt", "md", "neb", "confsearch")
 

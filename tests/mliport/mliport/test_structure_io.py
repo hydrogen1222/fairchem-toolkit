@@ -136,3 +136,51 @@ def test_discovery(tmp_path):
     for name in names:
         (tmp_path / name).touch()
     assert {path.name for path in discover_structures(tmp_path)} == set(names[:4])
+
+
+def test_orca_star_xyz_without_space(tmp_path):
+    path = tmp_path / "sample.inp"
+    path.write_text("! PBE\n%pal nprocs 4 end\n*xyz 0 1\nH 0 0 0\nH 0 0 0.74\n*\n")
+    assert len(read_structure(path)) == 2
+
+
+def test_orca_xyzfile_is_still_rejected(tmp_path):
+    path = tmp_path / "sample.inp"
+    path.write_text("! PBE\n*xyzfile 0 1 molecule.xyz\n")
+    with pytest.raises(ValueError):
+        read_structure(path)
+
+
+def test_constraint_canonicalisation_is_exact_and_idempotent():
+    from mliport.structure_io import canonical_constraints
+
+    atoms = Atoms("Cu6", positions=np.arange(18.0).reshape(6, 3), cell=[9, 9, 9], pbc=True)
+    atoms.set_constraint(
+        [
+            FixCartesian(0, mask=[True, True, True]),
+            FixCartesian(1, mask=[True, True, False]),
+            FixCartesian(2, mask=[True, True, False]),
+            FixCartesian(3, mask=[False, False, False]),
+            FixCartesian(4, mask=[True, False, False]),
+            FixCartesian(4, mask=[False, True, False]),
+            FixAtoms(indices=[5]),
+        ]
+    )
+    rng = np.random.default_rng(0)
+    moved, forces = rng.normal(size=(6, 3)), rng.normal(size=(6, 3))
+
+    def effect(a):
+        m, f = atoms.positions + moved, forces.copy()
+        for c in a.constraints:
+            c.adjust_positions(a, m)
+            c.adjust_forces(a, f)
+        return m, f
+
+    before = effect(atoms)
+    canonical_constraints(atoms)
+    kinds = [(type(c), sorted(int(i) for i in c.get_indices())) for c in atoms.constraints]
+    assert kinds == [(FixAtoms, [0, 5]), (FixCartesian, [1, 2, 4])]
+    for got, want in zip(effect(atoms), before, strict=True):
+        np.testing.assert_allclose(got, want, atol=1e-12)
+    canonical_constraints(atoms)
+    assert [(type(c), sorted(int(i) for i in c.get_indices())) for c in atoms.constraints] == kinds

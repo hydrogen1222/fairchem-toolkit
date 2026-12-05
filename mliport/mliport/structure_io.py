@@ -71,6 +71,91 @@ def _validate(atoms):
     return atoms
 
 
+def canonical_constraints(atoms):
+    """Merge equivalent frozen-coordinate constraints into one canonical form.
+
+    ASE's own readers emit one constraint per atom (extXYZ even adds an empty
+    one for every free atom), so the same freeze looks different per format and
+    the MD constraint whitelist then sees a "compound" constraint.  The result
+    is one ``FixAtoms`` for fully frozen atoms plus one ``FixCartesian`` /
+    ``FixScaled`` per distinct frozen-component mask; the physical action of the
+    constraints is unchanged.  Fully frozen ``FixScaled`` atoms stay
+    ``FixScaled`` (they follow the cell), and every other constraint type is
+    passed through untouched.
+    """
+    if not atoms.constraints:
+        return atoms
+    whole: set[int] = set()
+    tables = {FixCartesian: {}, FixScaled: {}}
+    other = []
+    for constraint in atoms.constraints:
+        table = tables.get(type(constraint))
+        if type(constraint) is FixAtoms:
+            whole.update(int(i) for i in constraint.get_indices())
+        elif table is None:
+            other.append(constraint)
+        else:
+            mask = np.asarray(constraint.mask, dtype=bool)
+            for index in constraint.get_indices():
+                table[int(index)] = table.get(int(index), np.zeros(3, bool)) | mask
+    for index, mask in list(tables[FixCartesian].items()):
+        if mask.all():
+            whole.add(index)
+    canonical = [FixAtoms(indices=sorted(whole))] if whole else []
+    for constraint_class, table in tables.items():
+        groups: dict[tuple[bool, ...], list[int]] = {}
+        for index, mask in sorted(table.items()):
+            if index in whole or not mask.any():
+                continue
+            if constraint_class is FixCartesian and mask.all():
+                continue
+            groups.setdefault(tuple(bool(x) for x in mask), []).append(index)
+        canonical.extend(
+            constraint_class(indices, mask=list(mask))
+            for mask, indices in sorted(groups.items())
+        )
+    atoms.set_constraint(canonical + other)
+    return atoms
+
+
+def resolve_electronic_state(atoms, *, task, molecular, charge=None, spin=None):
+    """Combine file-declared charge/multiplicity with explicit run options.
+
+    Gaussian/ORCA/CP2K inputs declare a total charge and spin multiplicity.
+    Only UMA ``omol`` consumes both (spin *is* the multiplicity there).  For
+    every other task a declared non-neutral or open-shell state would be
+    silently dropped by the model, so it is refused unless the user passes the
+    matching explicit option, which is taken as acknowledging a model that
+    reads it (generic MACE reads *unpaired electrons*, hence no conversion).
+    """
+    declared_charge = float(atoms.info.get("charge", 0) or 0)
+    declared_multiplicity = int(atoms.info.get("spin_multiplicity", 1))
+    if charge is not None:
+        atoms.info["charge"] = charge
+    if spin is not None:
+        atoms.info["spin"] = spin
+    if task == "omol":
+        atoms.info.setdefault("charge", 0)
+        atoms.info.setdefault("spin", declared_multiplicity)
+        return atoms
+    if charge is None and declared_charge != 0:
+        raise ValueError(
+            f"Input declares total charge {declared_charge:g}, but task {task!r} "
+            "does not consume it and mliport will not drop it silently. Use UMA "
+            "omol, or pass --charge explicitly for a charge-aware model."
+        )
+    if spin is None and declared_multiplicity != 1:
+        raise ValueError(
+            f"Input declares spin multiplicity {declared_multiplicity}, but task "
+            f"{task!r} has no multiplicity input. Open-shell input requires an "
+            "explicit model-specific --spin (generic MACE counts unpaired "
+            "electrons, not multiplicity)."
+        )
+    if molecular:
+        atoms.info.setdefault("charge", 0)
+    return atoms
+
+
 def _gaussian(text):
     sections = re.split(r"\n\s*\n", text.strip())
     if len(sections) != 3 or not re.search(r"(?m)^\s*#", sections[0]):
@@ -112,8 +197,8 @@ def _gaussian(text):
 
 def _orca(text):
     clean = "\n".join(line.split("#", 1)[0].strip() for line in text.splitlines())
-    starts = list(re.finditer(r"(?im)^\s*\*\s+xyz\s+([+-]?\d+)\s+(\d+)\s*$", clean))
-    if len(starts) != 1 or re.search(r"(?im)^\s*(?:%coords|\*\s+(?:xyzfile|int|gzmt))\b", clean):
+    starts = list(re.finditer(r"(?im)^\s*\*\s*xyz\s+([+-]?\d+)\s+(\d+)\s*$", clean))
+    if len(starts) != 1 or re.search(r"(?im)^\s*(?:%coords|\*\s*(?:xyzfile|int|gzmt))\b", clean):
         raise ValueError("ORCA requires one inline '* xyz charge multiplicity' block")
     start = starts[0]
     tail = clean[start.end():]
@@ -329,11 +414,11 @@ def read_structure(path: str | Path, index=-1, **kwargs):
             atoms = _gaussian(content)
         elif re.search(r"(?im)^\s*&(?:GLOBAL|FORCE_EVAL)\b", content):
             atoms = _cp2k(content)
-        elif suffix == ".inp" and re.search(r"(?im)^\s*(?:!|%|\*\s+xyz)", content):
+        elif suffix == ".inp" and re.search(r"(?im)^\s*(?:!|%|\*\s*xyz)", content):
             atoms = _orca(content)
         else:
             raise ValueError("Unrecognized CP2K/ORCA input")
-        atoms = _validate(atoms)
+        atoms = canonical_constraints(_validate(atoms))
         if index == ":" or isinstance(index, slice):
             return [atoms][slice(None) if index == ":" else index]
         if index not in (-1, 0):
@@ -348,5 +433,5 @@ def read_structure(path: str | Path, index=-1, **kwargs):
             kwargs["format"] = "proteindatabank"
     result = ase_read(source, index=index, **kwargs)
     if isinstance(result, list):
-        return [_validate(atoms) for atoms in result]
-    return _validate(result)
+        return [canonical_constraints(_validate(atoms)) for atoms in result]
+    return canonical_constraints(_validate(result))

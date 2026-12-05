@@ -31,9 +31,6 @@ from pathlib import Path
 import numpy as np
 from ase.io import write as ase_write
 
-from mliport.structure_io import DEFAULT_STRUCTURE_NAMES, discover_structures
-from mliport.structure_io import read_structure as read
-
 from mliport.backend_selection import (
     NEP_RUNTIMES,
     PROCESS_ISOLATED_BACKENDS,
@@ -58,6 +55,11 @@ from mliport.run_status import (
     classify_result,
     describe,
     exit_code_for,
+)
+from mliport.structure_io import (
+    DEFAULT_STRUCTURE_NAMES,
+    discover_structures,
+    read_structure as read,
 )
 
 #: Seconds the first SIGTERM/SIGINT gives the runners to stop at a safe point

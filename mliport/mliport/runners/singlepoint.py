@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from mliport.runners.base import BaseRunner
-from mliport.writers.contcar import ContcarWriter
 from mliport.writers.json_writer import JsonWriter
 from mliport.writers.outcar import OutcarWriter
 
@@ -255,15 +254,6 @@ class SinglePointRunner(BaseRunner):
 
         # Write CONTCAR (same as input for SP, but included for consistency)
         if self.write_contcar:
-            contcar_path = self.output_dir / "CONTCAR"
-            writer = ContcarWriter()
-            if not writer.write_snapshot(atoms, self.output_dir / "structure.traj"):
-                self.log("CONTCAR skipped: constraints require structure.traj")
-                return
-            writer.write_with_energy(
-                atoms,
-                contcar_path,
-                energy=results["energy"],
-                forces=results["forces"],
+            self._write_contcar(
+                atoms, energy=results["energy"], forces=results["forces"]
             )
-            self.log(f"CONTCAR written to: {contcar_path}")

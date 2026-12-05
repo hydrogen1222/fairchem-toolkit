@@ -112,34 +112,14 @@ print(f"Final energy: {results['energy']:.4f} eV")
 
 ## 结构输入与冻结原子
 
-结构格式、模型 task/head、PBC 与原子约束是独立的信息。统一结构读取器
-保留输入信息，不根据文件后缀改变模型或周期性。
+格式、周期性、冻结原子、电荷与自旋，以及各类计算接受哪些组合，统一写在
+[结构输入](../structure-inputs.md)。冻结 slab 时，在文件里标出冻结原子
+（POSCAR selective dynamics、CP2K `FIXED_ATOMS` 或 extXYZ `move_mask`），
+再用固定晶胞优化：
 
-| 输入 | 周期性 | 约束 |
-| --- | --- | --- |
-| POSCAR / CONTCAR / VASP | 三维 | Selective dynamics（分数坐标分量） |
-| CIF / MCIF | 晶胞 | 无通用冻结标记 |
-| XYZ / extXYZ | 普通 XYZ 非周期；extXYZ 由头部定义 | extXYZ move_mask（笛卡尔） |
-| ASE TRAJ | 保留 | ASE 可序列化约束 |
-| PDB | ASE 读取器给出的晶胞和 PBC | 无通用冻结标记 |
-| Gaussian GJF / COM | Tv 矢量或非周期 | -1/0 整原子冻结 |
-| CP2K INP / RESTART | CELL PERIODIC | FIXED_ATOMS LIST（分数坐标分量） |
-| ORCA INP | 非周期 | 内联 xyz 与 C/X/Y/Z 笛卡尔冻结 |
-| PDF | 拒绝 | 文档而非结构 |
-
-量化输入仅支持明确、自包含的几何（CP2K 也支持分数坐标）；外部文件、
-预处理、内坐标约束及其他不明确语法显式拒绝。读取器不执行 DFT 参数。
-Gaussian/ORCA 自旋多重度保留，UMA omol 可直接使用；其他开壳层分子模型
-需要显式指定模型相关 spin。部分周期性可以读取，但当前运行器的完整
-三维周期/非周期校验仍保留，待逐模型实测后再扩大支持范围。
-
-冻结 slab 使用固定晶胞，例如：
 ```bash
-mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task omat --no-cell-opt
+mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task oc20 --no-cell-opt
 ```
 
-优化检查整原子及部分分量冻结的位移，JSON 同时包含原始力和约束后的力；
-单点输出原始力。使用 `structure.traj` 保留周期性、电子态元数据与可序列化
-输入约束。CONTCAR 是兼容性输出，无法表达孤立分子的非周期性；不能用
-VASP 表达的约束跳过 CONTCAR，使用 TRAJ。原生 GPUMD 拒绝带约束的输入，
-约束与变胞优化的组合暂不开放。
+优化会检查整原子和分量冻结的位移，JSON 同时包含原始力和约束后的力；单点输出
+原始力。约束与变胞优化的组合会被拒绝。

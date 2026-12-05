@@ -137,40 +137,16 @@ potential.
 
 ## Structure inputs and frozen atoms
 
-All normal calculation entry points use the shared structure reader. Model task/head,
-PBC and atomic constraints are independent metadata; file suffix does not select
-a model or silently change periodicity.
+Formats, periodicity, frozen atoms, charge and spin are described once in
+[Structure inputs](../structure-inputs.md), including which combinations each
+run accepts. For a frozen slab, mark the frozen atoms in the file (POSCAR
+selective dynamics, CP2K `FIXED_ATOMS`, or an extXYZ `move_mask`) and relax with
+a fixed cell:
 
-| Input | PBC | Constraints |
-| --- | --- | --- |
-| POSCAR / CONTCAR / VASP | 3D | Selective dynamics (fractional components) |
-| CIF / MCIF | crystal cell | no general freeze mask |
-| XYZ / extXYZ | plain XYZ: none; extXYZ: header | extXYZ move_mask (Cartesian), when present |
-| ASE TRAJ | preserved | ASE-serializable constraints |
-| PDB | ASE reader's cell/PBC | no general freeze mask |
-| Gaussian GJF / COM | Tv vectors or none | Cartesian -1/0 whole-atom flags |
-| CP2K INP / RESTART | CELL PERIODIC | FIXED_ATOMS LIST, fractional components |
-| ORCA INP | none | inline xyz and Cartesian C/X/Y/Z constraints |
-| PDF | rejected | document, not a geometry format |
-
-The quantum-chemistry readers accept explicit, self-contained Cartesian geometry
-(and CP2K scaled coordinates). External files, preprocessing, internal-coordinate
-constraints, ambiguous geometry and unsupported syntax are rejected. They do not
-execute or reproduce DFT settings. Gaussian/ORCA multiplicity is retained; UMA
-omol consumes it, other open-shell molecular models require explicit spin.
-The existing periodic/molecular task gate remains: fully periodic or completely
-non-periodic as appropriate; partial PBC is read but rejected for these runners
-until individual model/runtime capabilities have been validated.
-
-Use fixed-cell optimization for frozen slabs, e.g.:
 ```bash
-mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task omat --no-cell-opt
+mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task oc20 --no-cell-opt
 ```
 
-Optimization checks full and component-wise frozen coordinates, and JSON contains
-both raw and constraint-applied forces. Single-point forces are raw. The
-`structure.traj` snapshot preserves PBC, electronic metadata and supported input
-constraints; CONTCAR remains a compatibility export and cannot represent an
-isolated molecule's PBC. Unsupported VASP constraint types skip CONTCAR; use
-the snapshot instead. Native GPUMD rejects constrained inputs rather than
-silently discarding them. Constrained variable-cell relaxation is not validated.
+Optimization checks whole-atom and component-wise frozen coordinates, and the
+JSON contains both raw and constraint-applied forces. Single-point forces are
+raw. Constrained variable-cell relaxation is refused.
