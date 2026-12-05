@@ -1,4 +1,5 @@
 """Structure format and constraint regression tests (no model weights required)."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -32,10 +33,15 @@ def test_ase_structure_roundtrip(tmp_path, pbc, frozen, suffix):
     assert bool(loaded.constraints) == frozen
 
 
-@pytest.mark.parametrize("name", ["POSCAR", "CONTCAR", "POSCAR.slab", "slab.vasp", "slab.poscar", "slab.contcar"])
+@pytest.mark.parametrize(
+    "name",
+    ["POSCAR", "CONTCAR", "POSCAR.slab", "slab.vasp", "slab.poscar", "slab.contcar"],
+)
 def test_poscar_selective_dynamics(tmp_path, name):
     atoms = Atoms("Li2", positions=[[1, 1, 1], [2, 2, 2]], cell=[8, 9, 10], pbc=True)
-    atoms.set_constraint([FixAtoms(indices=[0]), FixScaled(1, mask=[True, False, True])])
+    atoms.set_constraint(
+        [FixAtoms(indices=[0]), FixScaled(1, mask=[True, False, True])]
+    )
     path = tmp_path / name
     write(path, atoms, format="vasp")
     loaded = read_structure(path)
@@ -72,7 +78,8 @@ def test_cp2k(tmp_path, periodic, components):
   &END CONSTRAINT
 &END MOTION
 """
-    path.write_text(f"""
+    path.write_text(
+        f"""
 &FORCE_EVAL
   &SUBSYS
     &CELL
@@ -90,16 +97,24 @@ def test_cp2k(tmp_path, periodic, components):
     &END KIND
   &END SUBSYS
 &END FORCE_EVAL
-""" + constraint)
+"""
+        + constraint
+    )
     atoms = read_structure(path)
     assert list(atoms.pbc) == [axis in periodic for axis in "XYZ"]
-    np.testing.assert_allclose(atoms.get_scaled_positions(wrap=False)[0], [0.1, 0.2, 0.3])
+    np.testing.assert_allclose(
+        atoms.get_scaled_positions(wrap=False)[0], [0.1, 0.2, 0.3]
+    )
     assert bool(atoms.constraints) == bool(components)
     if components:
-        assert type(atoms.constraints[0]) is (FixAtoms if components == "XYZ" else FixScaled)
+        assert type(atoms.constraints[0]) is (
+            FixAtoms if components == "XYZ" else FixScaled
+        )
 
 
-@pytest.mark.parametrize("entry,kind", [("", None), ("{ C 0 C }", FixAtoms), ("{ Y 0:1 C }", FixCartesian)])
+@pytest.mark.parametrize(
+    "entry,kind", [("", None), ("{ C 0 C }", FixAtoms), ("{ Y 0:1 C }", FixCartesian)]
+)
 def test_orca(tmp_path, entry, kind):
     path = tmp_path / "sample.inp"
     geom = "%geom\nConstraints\n" + entry + "\nend\nend\n" if entry else ""
@@ -113,14 +128,20 @@ def test_orca(tmp_path, entry, kind):
         assert all(type(c) is kind for c in atoms.constraints)
 
 
-@pytest.mark.parametrize("name,content", [
-    ("paper.pdf", "not geometry"),
-    ("bad.inp", "unrecognized"),
-    ("bad.inp", "! Opt\n* xyzfile 0 1 molecule.xyz\n"),
-    ("bad.inp", "@INCLUDE geometry.inc\n&FORCE_EVAL\n&END\n"),
-    ("bad.gjf", "# opt=modredundant\n\nTitle\n\n0 1\nH 0 0 0\n"),
-    ("bad.inp", "! Opt\n%geom\nConstraints\n{ B 0 1 C }\nend\nend\n* xyz 0 1\nH 0 0 0\nH 0 0 1\n*\n"),
-])
+@pytest.mark.parametrize(
+    "name,content",
+    [
+        ("paper.pdf", "not geometry"),
+        ("bad.inp", "unrecognized"),
+        ("bad.inp", "! Opt\n* xyzfile 0 1 molecule.xyz\n"),
+        ("bad.inp", "@INCLUDE geometry.inc\n&FORCE_EVAL\n&END\n"),
+        ("bad.gjf", "# opt=modredundant\n\nTitle\n\n0 1\nH 0 0 0\n"),
+        (
+            "bad.inp",
+            "! Opt\n%geom\nConstraints\n{ B 0 1 C }\nend\nend\n* xyz 0 1\nH 0 0 0\nH 0 0 1\n*\n",
+        ),
+    ],
+)
 def test_unsupported_is_explicit(tmp_path, name, content):
     path = tmp_path / name
     path.write_text(content)
@@ -137,18 +158,35 @@ def test_native_gpumd_cannot_drop_constraints(tmp_path):
 
 
 def test_discovery(tmp_path):
-    names = ["POSCAR.slab", "molecule.gjf", "sample.inp", "slab.extxyz", "paper.pdf", "INCAR"]
+    names = [
+        "POSCAR.slab",
+        "molecule.gjf",
+        "sample.inp",
+        "slab.extxyz",
+        "paper.pdf",
+        "INCAR",
+    ]
     for name in names:
         (tmp_path / name).touch()
     assert {path.name for path in discover_structures(tmp_path)} == set(names[:4])
 
 
-@pytest.mark.parametrize("task", ["bulk", "molecule", "omat", "omol", "oc20", "oc25", "odac", "omc"])
-@pytest.mark.parametrize("pbc", [
-    (False, False, False), (True, False, False), (False, True, False),
-    (False, False, True), (True, True, False), (True, False, True),
-    (False, True, True), (True, True, True),
-])
+@pytest.mark.parametrize(
+    "task", ["bulk", "molecule", "omat", "omol", "oc20", "oc25", "odac", "omc"]
+)
+@pytest.mark.parametrize(
+    "pbc",
+    [
+        (False, False, False),
+        (True, False, False),
+        (False, True, False),
+        (False, False, True),
+        (True, True, False),
+        (True, False, True),
+        (False, True, True),
+        (True, True, True),
+    ],
+)
 @pytest.mark.parametrize("frozen", [False, True])
 def test_task_pbc_constraint_gate(tmp_path, task, pbc, frozen):
     class Wrapper:
@@ -196,7 +234,7 @@ class _Harmonic(Calculator):
 
     def calculate(self, atoms, properties, system_changes):
         super().calculate(atoms, properties, system_changes)
-        delta = atoms.positions - np.array([3., 3., 3.])
+        delta = atoms.positions - np.array([3.0, 3.0, 3.0])
         self.results = {"energy": float(0.5 * np.sum(delta**2)), "forces": -delta}
 
 
@@ -218,7 +256,11 @@ def test_frozen_optimization_known_answer(tmp_path):
     write(source, atoms, format="vasp")
     out = tmp_path / "opt"
     runner = OptimizationRunner(
-        _HarmonicWrapper(), output_dir=out, verbose=False, fmax=0.001, max_steps=300,
+        _HarmonicWrapper(),
+        output_dir=out,
+        verbose=False,
+        fmax=0.001,
+        max_steps=300,
     )
     result = runner.run(read_structure(source))
     assert result["converged"]

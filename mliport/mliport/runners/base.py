@@ -364,8 +364,13 @@ class BaseRunner(ABC):
                 # blanket default spin=1 would wrongly force a doublet radical
                 # on spin-enabled MACE models. Only default the total charge.
                 atoms.info.setdefault("charge", 0)
-                if atoms.info.get("spin_multiplicity", 1) != 1 and "spin" not in atoms.info:
-                    raise ValueError("Open-shell molecular input requires an explicit model-specific --spin")
+                if (
+                    atoms.info.get("spin_multiplicity", 1) != 1
+                    and "spin" not in atoms.info
+                ):
+                    raise ValueError(
+                        "Open-shell molecular input requires an explicit model-specific --spin"
+                    )
         else:
             raise ValueError(f"Unknown task {task!r}; refusing to infer PBC semantics.")
 

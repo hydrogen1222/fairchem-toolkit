@@ -243,13 +243,28 @@ Examples:
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
-    structure_parser = subparsers.add_parser("structure", help="Prepare reusable geometry with explicit PBC and freeze masks")
+    structure_parser = subparsers.add_parser(
+        "structure", help="Prepare reusable geometry with explicit PBC and freeze masks"
+    )
     structure_parser.add_argument("structure", help="Input structure file")
-    structure_parser.add_argument("--output", "-o", required=True, help="Output ASE .traj file")
-    structure_parser.add_argument("--pbc", choices=["none", "x", "y", "z", "xy", "xz", "yz", "xyz"], help="Explicitly replace PBC; omitted preserves input")
-    structure_parser.add_argument("--cell", nargs="+", type=float, help="3 lengths, 6 cell parameters, or 9 row-major vectors in Angstrom/degrees")
-    structure_parser.add_argument("--freeze-indices", help="Add whole-atom freezes using 1-based indices/ranges, e.g. 1,4-10")
-
+    structure_parser.add_argument(
+        "--output", "-o", required=True, help="Output ASE .traj file"
+    )
+    structure_parser.add_argument(
+        "--pbc",
+        choices=["none", "x", "y", "z", "xy", "xz", "yz", "xyz"],
+        help="Explicitly replace PBC; omitted preserves input",
+    )
+    structure_parser.add_argument(
+        "--cell",
+        nargs="+",
+        type=float,
+        help="3 lengths, 6 cell parameters, or 9 row-major vectors in Angstrom/degrees",
+    )
+    structure_parser.add_argument(
+        "--freeze-indices",
+        help="Add whole-atom freezes using 1-based indices/ranges, e.g. 1,4-10",
+    )
 
     def _add_resolver_args(
         p: argparse.ArgumentParser, *, trajectory_output_flags: bool = True
@@ -4033,10 +4048,15 @@ def cmd_state(args: argparse.Namespace) -> int:
 def cmd_structure(args) -> int:
     """Create a reusable structure without executing a model."""
     atoms = prepare_structure(
-        args.structure, args.output, pbc=args.pbc,
-        cell=args.cell, freeze_indices=args.freeze_indices,
+        args.structure,
+        args.output,
+        pbc=args.pbc,
+        cell=args.cell,
+        freeze_indices=args.freeze_indices,
     )
-    print(f"Prepared {len(atoms)} atoms; PBC={atoms.pbc.tolist()}; constraints={len(atoms.constraints)}")
+    print(
+        f"Prepared {len(atoms)} atoms; PBC={atoms.pbc.tolist()}; constraints={len(atoms.constraints)}"
+    )
     print(f"Written to {args.output}")
     return 0
 
