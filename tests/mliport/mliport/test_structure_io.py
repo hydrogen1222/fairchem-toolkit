@@ -1,13 +1,17 @@
 """Structure format and constraint regression tests (no model weights required)."""
 from __future__ import annotations
 
+from typing import ClassVar
+
 import numpy as np
 import pytest
 from ase import Atoms
+from ase.calculators.calculator import Calculator
 from ase.constraints import FixAtoms, FixCartesian, FixScaled
 from ase.io import write
 
 from mliport.gpumd.input import build_model_xyz
+from mliport.runners.optimization import OptimizationRunner
 from mliport.runners.singlepoint import SinglePointRunner
 from mliport.structure_io import discover_structures, prepare_structure, read_structure
 
@@ -185,3 +189,51 @@ def test_prepare_rejects_periodic_xyz_without_cell(tmp_path):
     src.write_text("1\nplain\nLi 1 1 1\n")
     with pytest.raises(ValueError, match="cell"):
         prepare_structure(src, tmp_path / "prepared.traj", pbc="xyz")
+
+
+class _Harmonic(Calculator):
+    implemented_properties: ClassVar = ["energy", "forces"]
+
+    def calculate(self, atoms, properties, system_changes):
+        super().calculate(atoms, properties, system_changes)
+        delta = atoms.positions - np.array([3., 3., 3.])
+        self.results = {"energy": float(0.5 * np.sum(delta**2)), "forces": -delta}
+
+
+class _HarmonicWrapper:
+    task = "bulk"
+    has_stress = False
+
+    def get_calculator(self):
+        return _Harmonic()
+
+    def info(self):
+        return {}
+
+
+def test_frozen_optimization_known_answer(tmp_path):
+    source = tmp_path / "POSCAR"
+    atoms = Atoms("Li2", positions=[[1, 1, 1], [2, 2, 2]], cell=[8, 8, 8], pbc=True)
+    atoms.set_constraint(FixAtoms(indices=[0]))
+    write(source, atoms, format="vasp")
+    out = tmp_path / "opt"
+    runner = OptimizationRunner(
+        _HarmonicWrapper(), output_dir=out, verbose=False, fmax=0.001, max_steps=300,
+    )
+    result = runner.run(read_structure(source))
+    assert result["converged"]
+    final = read_structure(out / "structure.traj")
+    np.testing.assert_allclose(final.positions[0], [1, 1, 1], atol=1e-12)
+    np.testing.assert_allclose(final.positions[1], [3, 3, 3], atol=0.002)
+    np.testing.assert_allclose(result["forces_raw_eV_A"][0], [2, 2, 2])
+    np.testing.assert_allclose(result["forces_applied_eV_A"][0], [0, 0, 0])
+    assert final.constraints[0].get_indices().tolist() == [0]
+    assert read_structure(out / "CONTCAR").constraints[0].get_indices().tolist() == [0]
+
+
+def test_single_point_frozen_atom_has_raw_force(tmp_path):
+    atoms = Atoms("Li2", positions=[[1, 1, 1], [2, 2, 2]], cell=[8, 8, 8], pbc=True)
+    atoms.set_constraint(FixAtoms(indices=[0]))
+    runner = SinglePointRunner(_HarmonicWrapper(), output_dir=tmp_path, verbose=False)
+    result = runner.run(atoms)
+    np.testing.assert_allclose(result["forces"][0], [2, 2, 2])

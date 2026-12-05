@@ -9,12 +9,10 @@ import re
 from pathlib import Path
 
 import numpy as np
-from ase import Atoms
+from ase import Atoms, io
 from ase.cell import Cell
 from ase.constraints import FixAtoms, FixCartesian, FixScaled
 from ase.data import atomic_numbers
-from ase.io import read as ase_read
-from ase.io import write
 from ase.units import Bohr
 
 CUSTOM_SUFFIXES = {".gjf", ".com", ".inp", ".restart"}
@@ -347,7 +345,7 @@ def read_structure(path: str | Path, index=-1, **kwargs):
             kwargs["format"] = "extxyz"
         elif suffix == ".pdb":
             kwargs["format"] = "proteindatabank"
-    result = ase_read(source, index=index, **kwargs)
+    result = io.read(source, index=index, **kwargs)
     if isinstance(result, list):
         return [_validate(atoms) for atoms in result]
     return _validate(result)
@@ -405,5 +403,5 @@ def prepare_structure(
     if atoms.pbc.any() and atoms.cell.rank != 3:
         raise ValueError("Prepared periodic geometry requires three independent cell vectors")
     # Use a new file only, preserving the original input.
-    write(output, atoms, format="traj")
+    io.write(output, atoms, format="traj")
     return atoms

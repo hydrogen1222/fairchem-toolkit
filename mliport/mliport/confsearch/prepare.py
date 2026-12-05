@@ -20,14 +20,15 @@ from mliport.confsearch.index_spec import parse_index_spec
 from mliport.confsearch.placement import place_molecule
 from mliport.confsearch.regions import resolve_regions, validate_all
 from mliport.neb.io import file_sha256
-from mliport.structure_io import STRUCTURE_SUFFIXES, discover_structures
-from mliport.structure_io import read_structure as ase_read
+from mliport.structure_io import STRUCTURE_SUFFIXES, discover_structures, read_structure
 
 if TYPE_CHECKING:
     from ase import Atoms
 
     from mliport.confsearch.options import ConfsearchOptions
 
+
+ase_read = read_structure
 
 
 def load_frames(path: str | Path, *, what: str) -> list[Atoms]:

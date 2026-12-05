@@ -56,13 +56,14 @@ from mliport.run_status import (
     describe,
     exit_code_for,
 )
-
 from mliport.structure_io import (
     DEFAULT_STRUCTURE_NAMES,
     discover_structures,
     prepare_structure,
+    read_structure,
 )
-from mliport.structure_io import read_structure as read
+
+read = read_structure
 
 #: Seconds the first SIGTERM/SIGINT gives the runners to stop at a safe point
 #: and publish a cancelled status before the watchdog forces a bounded exit.

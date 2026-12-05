@@ -25,14 +25,16 @@ from mliport.protocols import CancellationRequested
 from mliport.run_status import RunOutcome, classify_result
 from mliport.runners.optimization import OptimizationRunner
 from mliport.runners.singlepoint import SinglePointRunner
-from mliport.structure_io import discover_structures
-from mliport.structure_io import read_structure as read
+from mliport.structure_io import discover_structures, read_structure
 from mliport.writers.json_writer import JsonWriter
 
 if TYPE_CHECKING:
     from typing import Any
 
     from ase import Atoms
+
+
+read = read_structure
 
 
 class BatchRunner:
